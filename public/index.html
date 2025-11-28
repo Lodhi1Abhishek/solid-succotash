@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SENTINEL // Sensor Command</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Roboto+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+
+    <style>
+        :root {
+            --col-temp: #0284c7; --col-humid: #7c3aed; 
+            --col-rain: #2563eb; --col-vib: #d97706; --col-safe: #16a34a;
+        }
+        body { font-family: 'Inter', sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 0; }
+        .container { max-width: 1600px; margin: 0 auto; padding: 20px; }
+
+        /* HEADER */
+        header { 
+            background: #fff; padding: 15px 25px; border-radius: 12px; 
+            display: flex; justify-content: space-between; align-items: center; 
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px; 
+            border-bottom: 4px solid var(--col-rain);
+        }
+        h1 { margin: 0; font-size: 1.4rem; font-weight: 800; display: flex; gap: 10px; align-items: center; }
+
+        /* MAP */
+        .map-section { 
+            background: #fff; padding: 10px; border-radius: 12px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 20px; position: relative; 
+        }
+        #map { height: 500px; width: 100%; border-radius: 8px; z-index: 1; }
+
+        /* KPI GRID */
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .card { 
+            background: #fff; padding: 20px; border-radius: 10px; 
+            border-bottom: 4px solid #ddd; box-shadow: 0 2px 5px rgba(0,0,0,0.05); 
+        }
+        .label { font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 8px; }
+        .value { font-family: 'Roboto Mono', monospace; font-size: 2rem; font-weight: 700; }
+
+        /* GRAPHS */
+        .charts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        @media (max-width: 1000px) { .charts-grid { grid-template-columns: 1fr; } }
+        
+        .chart-box { 
+            background: #fff; padding: 15px; border-radius: 12px; 
+            border: 1px solid #e2e8f0; height: 240px; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03);
+        }
+        .chart-head { font-weight: 700; color: #64748b; font-size: 0.85rem; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+        .chart-container { position: relative; height: 190px; width: 100%; }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1><i class="fa-solid fa-satellite-dish" style="color: var(--col-rain);"></i> SENTINEL // SENSOR LINK</h1>
+        <div style="background:#eff6ff; color:#1d4ed8; padding:6px 12px; border-radius:6px; font-weight:600; font-size:0.9rem;">
+            SYSTEM ONLINE
+        </div>
+    </header>
+
+    <div class="map-section">
+        <div id="map"></div>
+        <div style="text-align: center; margin-top: 10px; color: #64748b; font-size: 0.85rem;">
+            Tracking Device Location & Status
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card" style="border-color: var(--col-temp);">
+            <div class="label"><i class="fa-solid fa-temperature-half"></i> Temperature</div>
+            <div class="value" id="val-temp" style="color: var(--col-temp);">--°C</div>
+        </div>
+        <div class="card" style="border-color: var(--col-humid);">
+            <div class="label"><i class="fa-solid fa-droplet"></i> Humidity</div>
+            <div class="value" id="val-humid" style="color: var(--col-humid);">--%</div>
+        </div>
+        <div class="card" style="border-color: var(--col-rain);">
+            <div class="label"><i class="fa-solid fa-cloud-rain"></i> Rain Status</div>
+            <div class="value" id="val-rain" style="color: var(--col-rain);">--</div>
+        </div>
+        <div class="card" style="border-color: var(--col-vib);">
+            <div class="label"><i class="fa-solid fa-bolt"></i> Vibration</div>
+            <div class="value" id="val-vib" style="color: var(--col-vib);">--</div>
+        </div>
+    </div>
+
+    <div class="charts-grid">
+        <div class="chart-box">
+            <div class="chart-head"><i class="fa-solid fa-temperature-half"></i> Temp & Humidity</div>
+            <div class="chart-container"><canvas id="envChart"></canvas></div>
+        </div>
+        <div class="chart-box">
+            <div class="chart-head"><i class="fa-solid fa-wave-square"></i> Seismic Force (XYZ)</div>
+            <div class="chart-container"><canvas id="vibAnalogChart"></canvas></div>
+        </div>
+        <div class="chart-box">
+            <div class="chart-head"><i class="fa-solid fa-toggle-on"></i> Rain & Motion Triggers</div>
+            <div class="chart-container"><canvas id="digitalChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const socket = io();
+
+    // --- MAP SETUP ---
+    const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+    const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri' });
+    const terrain = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap' });
+
+    const map = L.map('map', { center: [20.59, 78.96], zoom: 5, layers: [satellite] });
+    L.control.layers({ "Satellite": satellite, "Terrain": terrain, "Streets": streets }).addTo(map);
+
+    const sensorIcon = L.divIcon({ className: 'custom-icon', html: "<div style='background-color:#2563eb; width:20px; height:20px; border-radius:50%; border:3px solid white; box-shadow:0 0 15px rgba(37,99,235,0.9);'></div>", iconSize: [20,20], iconAnchor: [10,10] });
+    const marker = L.marker([0,0], {icon: sensorIcon}).addTo(map).bindPopup("<b>Sensor Node 01</b><br>Status: Online");
+    let firstFix = true;
+
+    // --- CHARTS ---
+    Chart.defaults.font.family = "'Inter', sans-serif"; 
+    Chart.defaults.color = '#64748b';
+    const opts = { 
+        responsive: true, maintainAspectRatio: false, 
+        elements:{point:{radius:0}}, 
+        plugins:{legend:{labels:{usePointStyle:true, boxWidth:6}}}, 
+        scales:{x:{display:false}, y:{grid:{color:'#f1f5f9'}}} 
+    };
+
+    // 1. Env Chart
+    const envChart = new Chart(document.getElementById('envChart'), { 
+        type: 'line', 
+        data: { labels: [], datasets: [
+            { label:'Temp', borderColor:'#0284c7', backgroundColor:'rgba(2,132,199,0.1)', borderWidth:2, fill:true, tension:0.4, data:[] },
+            { label:'Humid', borderColor:'#7c3aed', borderWidth:2, borderDash:[5,5], tension:0.4, data:[] }
+        ]}, options: opts 
+    });
+
+    // 2. Vib Analog
+    const vibChart = new Chart(document.getElementById('vibAnalogChart'), { 
+        type: 'line', 
+        data: { labels: [], datasets: [
+            { label:'X', borderColor:'#dc2626', borderWidth:1.5, data:[] },
+            { label:'Y', borderColor:'#16a34a', borderWidth:1.5, data:[] },
+            { label:'Z', borderColor:'#2563eb', borderWidth:1.5, data:[] }
+        ]}, options: { ...opts, scales:{y:{min:-15, max:15}} } 
+    });
+
+    // 3. Digital Events
+    const digChart = new Chart(document.getElementById('digitalChart'), { 
+        type: 'line', 
+        data: { labels: [], datasets: [
+            { label:'Rain', borderColor:'#2563eb', backgroundColor:'rgba(37,99,235,0.1)', borderWidth:2, stepped:true, fill:true, data:[] },
+            { label:'Motion', borderColor:'#d97706', borderWidth:2, stepped:true, data:[] }
+        ]}, options: { ...opts, scales:{y:{min:-0.2, max:1.2, ticks:{display:false}}} } 
+    });
+
+    // --- UPDATE LOGIC ---
+    socket.on('sensor_update', (d) => {
+        const time = new Date().toLocaleTimeString();
+
+        // Update Map
+        if(d.base_lat && d.base_lat !== 0) { 
+            const pos = [d.base_lat, d.base_lng];
+            marker.setLatLng(pos); 
+            if(firstFix){ map.setView(pos, 14); firstFix=false; } 
+        }
+
+        // Update KPIs
+        document.getElementById('val-temp').innerText = d.temp.toFixed(1)+"°C";
+        document.getElementById('val-humid').innerText = d.humid.toFixed(1)+"%";
+        document.getElementById('val-vib').innerText = d.vib ? "MOTION" : "STABLE";
+        document.getElementById('val-rain').innerText = d.rain===0 ? "WET" : "DRY";
+
+        // Push to Charts
+        const push = (c, vals) => {
+            if(c.data.labels.length > 40) { c.data.labels.shift(); c.data.datasets.forEach(set=>set.data.shift()); }
+            c.data.labels.push(time);
+            vals.forEach((val, i) => c.data.datasets[i].data.push(val));
+            c.update('none');
+        }
+
+        push(envChart, [d.temp, d.humid]);
+        push(vibChart, [d.accel_x, d.accel_y, d.accel_z]);
+        // Rain: Sensor sends 0 for Wet, Graph wants 1 for Wet.
+        // Vib: Sensor sends 1 for Motion.
+        push(digChart, [d.rain===0 ? 1 : 0, d.vib]);
+    });
+</script>
+
+</body>
+</html>
